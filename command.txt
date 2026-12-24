@@ -1,0 +1,6 @@
+- На етапах із бітрейтом PPS один, а з кадру 450, де починається QP, інший: без керування бітрейтом кодер не передає зміну QP усередині кадру.
+- З hvc1 ffmpeg зберігає PPS один раз на початку файлу, а з потоку прибирає. Етапи QP декодуються зі старим PPS, дані читаються неправильно, і картинка сиплеться.
+- З hev1 PPS лишається в потоці, і декодер бачить зміну.
+
+ffmpeg -framerate 30 -i build/debug/out.h265 -c copy -tag:v hvc1 build/debug/out.mp4
+ffmpeg -y -framerate 30 -i build/debug/out.h265 -c copy -tag:v hev1 build/debug/out.mp4

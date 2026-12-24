@@ -1,0 +1,67 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build cam_h265",
+            "type": "shell",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall encoder/cam_h265.cpp -o build/release/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": { "kind": "build", "isDefault": true }
+        },
+        {
+            "label": "debug cam_h265",
+            "type": "shell",
+            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall encoder/cam_h265.cpp -o build/debug/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        },
+        {
+            "label": "build gst_control",
+            "type": "shell",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall gstreamer/gst_control.cpp -o build/release/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        },
+        {
+            "label": "run cam_h265 test",
+            "type": "shell",
+            "command": "cd build/release && ./cam_h265 test",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build cam_h265",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": { "kind": "test", "isDefault": true }
+        },
+        {
+            "label": "run cam_h265 image",
+            "type": "shell",
+            "command": "cd build/release && ./cam_h265 image ../../images/kodim23.png",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build cam_h265",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "run gst_control",
+            "type": "shell",
+            "command": "cd build/release && ./gst_control",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build gst_control",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "debug gst_control",
+            "type": "shell",
+            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall gstreamer/gst_control.cpp -o build/debug/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        }
+    ]
+}
