@@ -46,6 +46,34 @@
             "group": "test"
         },
         {
+            "label": "run cam_h265 image без написів",
+            "type": "shell",
+            "command": "cd build/release && ./cam_h265 image ../../images/kodim23.png --no-text",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build cam_h265",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "build sender",
+            "type": "shell",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall rtp/sender.cpp -o build/release/sender -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        },
+        {
+            "label": "test sender",
+            "type": "shell",
+            "command": "python3 rtp/test_sender.py build/release/sender images/kodim23.png",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build sender",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
             "label": "run gst_control",
             "type": "shell",
             "command": "cd build/release && ./gst_control",
