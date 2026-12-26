@@ -9,7 +9,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullFormatter
 
-FPS = 30                                           # як у cam_h265.cpp
+STAGE_SEC = 6                                      # тривалість етапу, с, як у cam_h265.cpp
 COLORS = ['#257de0', '#f47230', '#00b894']         # кольори запусків
 INK, MUTED, GRID = '#191919', '#666666', '#e4e4e4'
 plt.rcParams.update({'font.size': 10, 'text.color': INK, 'axes.edgecolor': GRID, 'axes.labelcolor': MUTED,
@@ -20,6 +20,8 @@ def load(path):
     for r in rows:
         for k in ('frame', 'bytes'): r[k] = int(r[k])
         for k in ('qp', 'psnr_y', 'ssim'): r[k] = float(r[k])
+    fps = sum(r['stage'] == rows[0]['stage'] for r in rows) / STAGE_SEC   # у відео з файлу буває не 30
+    for r in rows: r['fps'] = fps
     return rows
 
 def stages(rows):
@@ -27,7 +29,7 @@ def stages(rows):
     groups = {}
     for r in rows: groups.setdefault(r['stage'], []).append(r)
     mean = lambda g, k: sum(r[k] for r in g) / len(g)
-    return [(name, mean(g, 'bytes') * 8 * FPS / 1000, mean(g, 'psnr_y'), mean(g, 'ssim'), g[0]['frame'])
+    return [(name, mean(g, 'bytes') * 8 * g[0]['fps'] / 1000, mean(g, 'psnr_y'), mean(g, 'ssim'), g[0]['frame'])
             for name, g in groups.items()]
 
 num = FuncFormatter(lambda v, _: f'{v:g}' if v < 10000 else f'{v / 1000:g} тис.')
@@ -70,6 +72,7 @@ for col, (idx, title) in enumerate(((2, 'PSNR яскравості, дБ'), (3, 
 top = max(r['bytes'] for _, rows in runs for r in rows) / 1000
 low = min(r['bytes'] for _, rows in runs for r in rows) / 1000
 for k, (name, rows) in enumerate(runs):
+    FPS = rows[0]['fps']
     ax = fig.add_subplot(grid[1 + k, :])
     p = [r for r in rows if r['type'] == 'P']; i = [r for r in rows if r['type'] == 'I']
     ax.scatter([r['frame'] / FPS for r in p], [r['bytes'] / 1000 for r in p], s=5, color='#84b9f3', label='P-кадр')
