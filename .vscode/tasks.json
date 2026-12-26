@@ -56,6 +56,26 @@
             "group": "test"
         },
         {
+            "label": "run cam_h265 video",
+            "type": "shell",
+            "command": "cd build/release && ./cam_h265 video ../../data/test_h265_1080p30.mp4 6",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build cam_h265",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "run cam_h265 video 640x480",
+            "type": "shell",
+            "command": "cd build/release && ./cam_h265 video ../../data/test_h265_1080p30.mp4 6 640x480",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build cam_h265",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
             "label": "build sender",
             "type": "shell",
             "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/rtp/sender.cpp -o build/release/sender -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265)",

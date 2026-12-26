@@ -64,7 +64,7 @@ for col, (idx, title) in enumerate(((2, 'PSNR яскравості, дБ'), (3, 
     ax.set_title(title, loc='left', fontsize=11, color=INK)
     ax.set_xlabel('реальний бітрейт, кбіт/с (логарифмічна шкала)')
     ax.grid(color=GRID, lw=1); ax.set_axisbelow(True); ax.tick_params(length=0, which='both')
-    if col == 0: ax.legend(frameon=False, loc='lower right', fontsize=9)
+    if col == 1: ax.legend(frameon=False, loc='lower right', fontsize=9)
 
 # 2. Розмір кожного кадру: окрема панель на запуск, однакова шкала
 top = max(r['bytes'] for _, rows in runs for r in rows) / 1000
