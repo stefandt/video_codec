@@ -1,8 +1,8 @@
 // Відправник: картинка, що рухається -> H.265 -> RTP -> UDP на 127.0.0.1.
 // Збірка (OpenCV 5 у /usr/local):
 //   g++ -O2 -std=c++17 sender.cpp -o sender -I/usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265)
-// Запуск:  ./sender ../images/kodim23.png [секунди = 5] [порт = 5004]
-// Тест:    python3 test_sender.py ./sender ../images/kodim23.png
+// Запуск:  ./sender ../../data/parrot.png [секунди = 5] [порт = 5004]
+// Тест:    python3 test_sender.py ./sender ../../data/parrot.png
 // Результат: sent.h265, копія закодованого потоку: з нею тест порівнює прийняте
 #include "../encoder/h265_encoder.hpp"
 #include "rtp_h265.hpp"

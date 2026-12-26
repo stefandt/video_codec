@@ -1,5 +1,5 @@
 # Перевіряє відправник: запускає його, ловить пакети і звіряє час, позначки кінця кадру, темп і вміст
-# Запуск: python3 test_sender.py ./sender ../images/kodim23.png
+# Запуск: python3 test_sender.py ./sender ../../data/parrot.png
 import socket, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 

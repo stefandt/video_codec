@@ -1,5 +1,5 @@
 # Графік QP - бітрейт для двох тестів і двох режимів: сталий QP і сталий бітрейт
-# Запуск: python3 encoder/plot_qp.py results/qp_bitrate.csv      результат поруч, qp_bitrate.png
+# Запуск: python3 src/encoder/plot_qp.py results/qp_bitrate.csv      результат поруч, qp_bitrate.png
 import csv, sys
 from pathlib import Path
 import matplotlib

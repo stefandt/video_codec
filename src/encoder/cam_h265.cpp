@@ -3,7 +3,7 @@
 //   g++ -O2 -std=c++17 cam_h265.cpp -o cam_h265 -I/usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)
 // Запуск:  ./cam_h265        камера 0
 //          ./cam_h265 test   синтетична картинка без камери
-//          ./cam_h265 image ../images/kodim23.png   картинка з файлу, що рівномірно зміщується
+//          ./cam_h265 image ../../data/parrot.png   картинка з файлу, що рівномірно зміщується
 // Результат: out.h265    відео
 //            frames.csv  рядок на кадр: тип, байти, QP, PSNR, SSIM і їхні середні за вікно
 // Ключ --no-text (у будь-якому місці): без написів на кадрі, для точних вимірів
