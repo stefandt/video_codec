@@ -34,11 +34,16 @@ x265 4.1, ultrafast + zerolatency, ключовий кадр раз на 30 ка
 
 Для `image` програма вирізає середину 682x512, зменшує до 640x480 і далі рівномірно зсуває по колу.
 
-Після кодування `image`, по 1 с з етапів 4000 kbps, 500 kbps і QP 50:
+Після кодування `image`: перші 3 секунди кожного етапу. На всіх етапах кодер отримує ті самі кадри,
+відрізняються лише написи. Під картинкою середнє за ці 3 секунди.
 
-[![Закодоване відео image](results/image.gif)](results/image.mp4)
+| | | |
+|---|---|---|
+| **4000 kbps**<br>![4000 kbps](results/stages/image_4000kbps.gif)<br>4120 кбіт/с, PSNR 47.5 дБ | **2000 kbps**<br>![2000 kbps](results/stages/image_2000kbps.gif)<br>2047 кбіт/с, PSNR 44.8 дБ | **1500 kbps**<br>![1500 kbps](results/stages/image_1500kbps.gif)<br>1524 кбіт/с, PSNR 43.6 дБ |
+| **1000 kbps**<br>![1000 kbps](results/stages/image_1000kbps.gif)<br>1010 кбіт/с, PSNR 41.8 дБ | **500 kbps**<br>![500 kbps](results/stages/image_500kbps.gif)<br>486 кбіт/с, PSNR 38.7 дБ | **QP 10**<br>![QP 10](results/stages/image_qp10.gif)<br>7818 кбіт/с, PSNR 50.2 дБ |
+| **QP 20**<br>![QP 20](results/stages/image_qp20.gif)<br>1784 кбіт/с, PSNR 44.6 дБ | **QP 40**<br>![QP 40](results/stages/image_qp40.gif)<br>104 кбіт/с, PSNR 32.8 дБ | **QP 50**<br>![QP 50](results/stages/image_qp50.gif)<br>39 кбіт/с, PSNR 27.0 дБ |
 
-GIF зменшено до 320x240, 15 кадрів/с і 256 кольорів, тож точну якість дивитися у повному відео:
+GIF зменшено до 320x240, 10 кадрів/с і 256 кольорів, тож точну якість дивитися у повному відео:
 [results/image.mp4](results/image.mp4) (H.265, 54 с, 14 МБ).
 
 ![Якість від бітрейту і розмір кадрів](results/frames.png)
