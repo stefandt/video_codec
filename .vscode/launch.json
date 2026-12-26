@@ -20,7 +20,7 @@
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/debug/cam_h265",
-            "args": ["image", "${workspaceFolder}/images/kodim23.png"],
+            "args": ["image", "${workspaceFolder}/data/parrot.png"],
             "cwd": "${workspaceFolder}/build/debug",
             "MIMode": "gdb",
             "miDebuggerPath": "/usr/bin/gdb",

@@ -4,7 +4,7 @@
         {
             "label": "build cam_h265",
             "type": "shell",
-            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall encoder/cam_h265.cpp -o build/release/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/encoder/cam_h265.cpp -o build/release/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
             "group": { "kind": "build", "isDefault": true }
@@ -12,7 +12,7 @@
         {
             "label": "debug cam_h265",
             "type": "shell",
-            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall encoder/cam_h265.cpp -o build/debug/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
+            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall src/encoder/cam_h265.cpp -o build/debug/cam_h265 -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs -lopencv_videoio $(pkg-config --cflags --libs x265)",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
             "group": "build"
@@ -20,7 +20,7 @@
         {
             "label": "build gst_control",
             "type": "shell",
-            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall gstreamer/gst_control.cpp -o build/release/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/gstreamer/gst_control.cpp -o build/release/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
             "group": "build"
@@ -38,7 +38,7 @@
         {
             "label": "run cam_h265 image",
             "type": "shell",
-            "command": "cd build/release && ./cam_h265 image ../../images/kodim23.png",
+            "command": "cd build/release && ./cam_h265 image ../../data/parrot.png",
             "options": { "cwd": "${workspaceFolder}" },
             "dependsOn": "build cam_h265",
             "problemMatcher": [],
@@ -48,7 +48,7 @@
         {
             "label": "run cam_h265 image без написів",
             "type": "shell",
-            "command": "cd build/release && ./cam_h265 image ../../images/kodim23.png --no-text",
+            "command": "cd build/release && ./cam_h265 image ../../data/parrot.png --no-text",
             "options": { "cwd": "${workspaceFolder}" },
             "dependsOn": "build cam_h265",
             "problemMatcher": [],
@@ -58,7 +58,7 @@
         {
             "label": "build sender",
             "type": "shell",
-            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall rtp/sender.cpp -o build/release/sender -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265)",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/rtp/sender.cpp -o build/release/sender -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265)",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
             "group": "build"
@@ -66,7 +66,7 @@
         {
             "label": "test sender",
             "type": "shell",
-            "command": "python3 rtp/test_sender.py build/release/sender images/kodim23.png",
+            "command": "python3 src/rtp/test_sender.py build/release/sender data/parrot.png",
             "options": { "cwd": "${workspaceFolder}" },
             "dependsOn": "build sender",
             "problemMatcher": [],
@@ -86,7 +86,7 @@
         {
             "label": "debug gst_control",
             "type": "shell",
-            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall gstreamer/gst_control.cpp -o build/debug/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
+            "command": "mkdir -p build/debug && g++ -g -O0 -std=c++17 -Wall src/gstreamer/gst_control.cpp -o build/debug/gst_control $(pkg-config --cflags --libs gstreamer-1.0)",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
             "group": "build"

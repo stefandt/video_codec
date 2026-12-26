@@ -8,13 +8,13 @@
 
 | Файл | Що робить |
 |---|---|
-| encoder/cam_h265.cpp | Камера -> H.265, зміна бітрейту й QP під час роботи (`test` запускає без камери) |
-| rtp/rtp_h265.hpp | Пакетизатор H.265 -> RTP (RFC 7798) |
-| gstreamer/gst_control.cpp | H.264 -> RTP через GStreamer, керування командами b / m / f |
-| quality/entropy_quality.py | Ентропія проти PSNR і SSIM: фото й текст |
-| quality/codecs_mi.py | JPEG, H.264, H.265, AV1 за однакового розміру |
-| quality/bitwise_info.py | Побітова втрата інформації |
-| quality/diff_topbits.py | Ентропія різниці на старших n бітах (кілька хвилин) |
+| src/encoder/cam_h265.cpp | Камера -> H.265, зміна бітрейту й QP під час роботи (`test` запускає без камери) |
+| src/rtp/rtp_h265.hpp | Пакетизатор H.265 -> RTP (RFC 7798) |
+| src/gstreamer/gst_control.cpp | H.264 -> RTP через GStreamer, керування командами b / m / f |
+| src/quality/entropy_quality.py | Ентропія проти PSNR і SSIM: фото й текст |
+| src/quality/codecs_mi.py | JPEG, H.264, H.265, AV1 за однакового розміру |
+| src/quality/bitwise_info.py | Побітова втрата інформації |
+| src/quality/diff_topbits.py | Ентропія різниці на старших n бітах (кілька хвилин) |
 
 Команди збірки C++ записані на початку кожного .cpp.
 
@@ -24,6 +24,22 @@
 `frames.png`. Це один запуск `cam_h265`, **з написами на кадрі**: 9 етапів по 6 с, 640x480, 30 кадрів/с,
 x265 4.1, ultrafast + zerolatency, ключовий кадр раз на 30 кадрів. `image`: картинка з папугами, що
 рівномірно їде; `test`: рухомий кольоровий шум.
+
+Оригінали, до стиснення й без зсуву:
+
+| image | test |
+|---|---|
+| ![Оригінал image](data/parrot.png) | ![Оригінал test](results/original_test.png) |
+| `data/parrot.png`, 768x512 | перший кадр шуму, 640x480 |
+
+Для `image` програма вирізає середину 682x512, зменшує до 640x480 і далі рівномірно зсуває по колу.
+
+Після кодування `image`, по 1 с з етапів 4000 kbps, 500 kbps і QP 50:
+
+[![Закодоване відео image](results/image.gif)](results/image.mp4)
+
+GIF зменшено до 320x240, 15 кадрів/с і 256 кольорів, тож точну якість дивитися у повному відео:
+[results/image.mp4](results/image.mp4) (H.265, 54 с, 14 МБ).
 
 ![Якість від бітрейту і розмір кадрів](results/frames.png)
 
@@ -42,7 +58,7 @@ x265 4.1, ultrafast + zerolatency, ключовий кадр раз на 30 ка
 ### Висновки з графіків
 
 Окремий вимір: сталий QP від 10 до 50 через 1 і п'ять сталих бітрейтів, теж із написами. Дані в
-`results/qp_bitrate.csv`, графік: `python3 encoder/plot_qp.py results/qp_bitrate.csv`.
+`results/qp_bitrate.csv`, графік: `python3 src/encoder/plot_qp.py results/qp_bitrate.csv`.
 
 ![Бітрейт залежно від QP](results/qp_bitrate.png)
 
@@ -110,7 +126,7 @@ x265 4.1, ultrafast + zerolatency, ключовий кадр раз на 30 ка
 
 Замість великого ключового кадру через P-кадри рухається смуга I-блоків і за секунду оновлює всю картинку.
 Сплеску немає, тож кодеру не треба різко піднімати QP. У коді вимкнено; як увімкнути, описано на початку
-`encoder/h265_encoder.hpp`.
+`src/encoder/h265_encoder.hpp`.
 
 Окремий дослід на `image` **без написів**, тому числа трохи кращі, ніж вище; цих даних у `results/` немає.
 Найбільший кадр і найгірший PSNR без першої секунди етапу.
