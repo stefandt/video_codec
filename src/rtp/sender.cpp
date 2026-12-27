@@ -5,7 +5,7 @@
 // Тест:    python3 test_sender.py ./sender ../../data/parrot.png
 // Результат: sent.h265, копія закодованого потоку: з нею тест порівнює прийняте
 #include "../encoder/h265_encoder.hpp"
-#include "rtp_h265.hpp"
+#include "rtp_h265_packetizer.hpp"
 #include <arpa/inet.h>
 #include <opencv2/imgcodecs.hpp>
 #include <sys/socket.h>
@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     if (!copy) { perror("sent.h265"); return 1; }
 
     size_t packets = 0;
-    RtpH265 rtp(0x12345678, MAX_PAYLOAD, [&](const uint8_t* data, size_t size) {
+    RtpH265Packetizer packetizer(0x12345678, MAX_PAYLOAD, [&](const uint8_t* data, size_t size) {
         if (send(sock, data, size, 0) == ssize_t(size)) ++packets;
     });
     H265Encoder enc(W, H, FPS, KBPS);
@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         const uint32_t ts = 0;
 
         // TODO 2. Віддати всі NAL кадру (f.nals) пакетизатору:
-        //   rtp.sendNal(вказівник, розмір, ts, lastInFrame);
+        //   packetizer.sendNal(вказівник, розмір, ts, lastInFrame);
         //   lastInFrame = true лише для останнього NAL кадру: так приймач дізнається, що кадр зібрано.
         (void)ts;                              // приберіть, коли ts буде використано
 
