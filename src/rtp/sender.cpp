@@ -16,11 +16,10 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <thread>
-#include <chrono>
 #include <iterator>
 #include <optional>
 #include <random>
+#include <thread>
 
 const int W = 640, H = 480, FPS = 30, KBPS = 1500;
 const size_t MAX_PAYLOAD = 1188;               // байти після заголовка RTP: разом 1200 на пакет
@@ -54,20 +53,20 @@ int main(int argc, char** argv) {
 
     size_t packets = 0;
     const uint32_t ssrc = std::random_device{}();   // випадковий у кожному запуску (RFC 3550, 5.1)
-    RtpH265Packetizer packetizer(ssrc, MAX_PAYLOAD, 
+    RtpH265Packetizer packetizer(ssrc, MAX_PAYLOAD,
         [&](const uint8_t* data, size_t size) {
-            if (send(sock, data, size, 0) == ssize_t(size)) ++packets; 
+            if (send(sock, data, size, 0) == ssize_t(size)) ++packets;
         }
     );
     H265Encoder enc(W, H, FPS, KBPS);
 
     // Момент відправки кадру 0. Від нього рахуємо час усіх кадрів, тому похибка не накопичується.
     // Ставимо після кодування першого кадру: воно не має з'їдати час до другого.
-    using TP = std::chrono::time_point<std::chrono::steady_clock>;
+    using TimePoint = std::chrono::time_point<std::chrono::steady_clock>;
 
-     std::optional<TP> tp_start;
+    std::optional<TimePoint> startTime;
 
-    const uint32_t ts_frame_delta =  90000 / FPS; // кількість одиниц на кадр
+    const uint32_t tsPerFrame =  90000 / FPS; // кількість одиниц на кадр
 
     for (int i = 0; i < total; ++i) {
         const EncodedFrame f = enc.encode(movingFrame(still, i));
@@ -76,17 +75,17 @@ int main(int argc, char** argv) {
 
         // Час кадру для RTP, 1/90000 с, однаковий для всіх його NAL. Після 2^32 іде з нуля:
         // так і задумано, приймач бере різницю двох ts.
-        const uint32_t ts = i * ts_frame_delta;
+        const uint32_t ts = i * tsPerFrame;
 
-        if (!tp_start) {
-            tp_start = std::chrono::steady_clock::now();
+        if (!startTime) {
+            startTime = std::chrono::steady_clock::now();
         }
         // Чекаємо моменту кадру i. Множення 64-бітне: у 32 бітах воно переповнилося б
         // на 72-й секунді (int) або на 143-й (unsigned).
-        TP tp_play = *tp_start;
-        tp_play += std::chrono::microseconds( (int64_t(i) * 1000000ull) / FPS);
-        std::this_thread::sleep_until(tp_play);
-  
+        TimePoint sendTime = *startTime;
+        sendTime += std::chrono::microseconds( (int64_t(i) * 1000000ull) / FPS);
+        std::this_thread::sleep_until(sendTime);
+
         // Останній NAL кадру отримує marker = 1: за ним приймач бачить, що кадр зібрано.
         for (auto it = f.nals.begin(); it != f.nals.end(); ++it ) {
             packetizer.sendNal(it->data, it->size, ts, it == std::prev(f.nals.end()));
