@@ -1,9 +1,10 @@
-// Приймач: UDP на 127.0.0.1 -> RTP -> цілі кадри H.265 -> received.h265.
-// Збірка (з папки src/rtp):  g++ -O2 -std=c++17 -Wall receiver.cpp -o ../../build/receiver
+// Приймач: UDP на 127.0.0.1 -> RTP -> цілі кадри H.265 -> received.h265 і received.mp4.
+// Збірка (з папки src/rtp):  g++ -O2 -std=c++17 -Wall receiver.cpp -o ../../build/receiver $(pkg-config --cflags --libs libavformat libavcodec libavutil)
 // Запуск:  ../../build/receiver [порт = 5004]     запускати раніше за відправник
 // Тест:    python3 test_receiver.py ../../build/receiver ../../build/sender ../../data/parrot.png
 // Завершується сам, коли після першого пакета 1 с нічого не приходить.
-// Дивитися: ffplay received.h265
+// Дивитися: received.mp4 у будь-якому плеєрі з H.265, напр. VLC
+#include "mp4_writer.hpp"
 #include "rtp_h265_depacketizer.hpp"
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -32,10 +33,12 @@ int main(int argc, char** argv) {
     if (!out) { perror("received.h265"); return 1; }
 
     size_t packets = 0, whole = 0, broken = 0;
+    Mp4Writer mp4("received.mp4");
     RtpH265Depacketizer depacketizer([&](const RtpFrame& f) {
         if (!f.complete) { ++broken; return; } // неповний кадр декодеру не віддаємо
         ++whole;
         fwrite(f.data.data(), 1, f.data.size(), out);
+        mp4.write(f);
     });
 
     std::vector<uint8_t> packet(65536);        // більшої датаграми UDP не буває
@@ -55,4 +58,6 @@ int main(int argc, char** argv) {
     fclose(out);
     close(sock);
     printf("Пакетів %zu, кадрів цілих %zu, неповних %zu\n", packets, whole, broken);
+    if (!mp4.close()) return 1;
+    printf("received.mp4: кадрів %zu\n", mp4.frames());
 }

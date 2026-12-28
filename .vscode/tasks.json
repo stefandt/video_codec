@@ -94,6 +94,43 @@
             "group": "test"
         },
         {
+            "label": "build receiver",
+            "type": "shell",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/rtp/receiver.cpp -o build/release/receiver $(pkg-config --cflags --libs libavformat libavcodec libavutil)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        },
+        {
+            "label": "run sender + receiver",
+            "type": "shell",
+            "command": "cd build/release && { ./receiver & sleep 0.3; ./sender ../../data/parrot.png 10; wait; ls -l $PWD/received.mp4; }",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": ["build sender", "build receiver"],
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "test receiver",
+            "type": "shell",
+            "command": "python3 src/rtp/test_receiver.py build/release/receiver build/release/sender data/parrot.png",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": ["build sender", "build receiver"],
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "test depacketizer",
+            "type": "shell",
+            "command": "mkdir -p build/debug && g++ -g -std=c++17 -Wall -fsanitize=address,undefined src/rtp/test_depacketizer.cpp -o build/debug/test_depacketizer && build/debug/test_depacketizer",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
             "label": "run gst_control",
             "type": "shell",
             "command": "cd build/release && ./gst_control",

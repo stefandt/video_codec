@@ -35,16 +35,38 @@ public:
     // data, size: вміст однієї UDP-датаграми, від заголовка RTP. Прийти може будь-що, навіть сміття:
     // чужі й обрізані пакети мовчки відкидаємо.
     void onUdpPacket(const uint8_t* data, size_t size) {
-        if (size < RTP_HEADER + NAL_HEADER) return;
-        if (data[0] != 0x80) return;           // версія 2; P, X і CC не підтримуємо, вони мають бути 0
+        if (size < RTP_HEADER) return;
+        const uint8_t version = data[0] >> 6;
+        const bool hasPadding = data[0] & 0x20;       // P: у кінці пакета зайві байти
+        const bool hasExtension = data[0] & 0x10;     // X: після заголовка є розширення
+        const uint8_t csrcCount = data[0] & 0x0F;     // CC: скільки CSRC по 4 байти після заголовка
+        if (version != 2) return;
         const bool marker = data[1] & 0x80;
         const uint8_t payloadType = data[1] & 0x7F;
         if (payloadType != PAYLOAD_TYPE) return;
         const uint16_t seq = readU16(data + 2);
         const uint32_t ts = readU32(data + 4);
 
-        const uint8_t* payload = data + RTP_HEADER;
-        const size_t payloadSize = size - RTP_HEADER;
+        // Де лежать корисні дані:
+        //   [заголовок RTP, 12][CSRC, 4 * CC][розширення, якщо X][корисні дані][доповнення, якщо P]
+        size_t begin = RTP_HEADER + csrcCount * 4u;
+        if (hasExtension) {                    // [профіль, 2][довжина в словах по 4 байти, 2][дані]
+            if (size < begin + 4) return;
+            begin += 4 + readU16(data + begin + 2) * 4u;
+        }
+        size_t end = size;
+        if (hasPadding) {                      // останній байт: скільки байтів доповнення, разом із ним
+            const uint8_t padding = data[size - 1];
+            if (padding == 0 || padding > size) return;
+            end -= padding;
+        }
+        if (end == begin) {                    // саме доповнення без даних: номер зайнято, але це не втрата
+            if (lastSeq_ && seq == uint16_t(*lastSeq_ + 1)) lastSeq_ = seq;
+            return;
+        }
+        if (end < begin + NAL_HEADER) return;
+        const uint8_t* payload = data + begin;
+        const size_t payloadSize = end - begin;
 
         if (hasGap(seq)) {
             if (frameOpen_) frame_.complete = false;
