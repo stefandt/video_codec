@@ -39,7 +39,7 @@ def decode(folder, args, name, **kw):
 
 with tempfile.TemporaryDirectory() as folder:
     got = capture(folder)
-    if not check(len(got) > 0, 'TODO 2, пакети', f'прийнято {len(got)}'): sys.exit(1)
+    if not check(len(got) > 0, 'пакети', f'прийнято {len(got)}'): sys.exit(1)
 
     pk = []                                        # (прихід, номер, позначка, час RTP)
     for t, d in got:
@@ -53,29 +53,29 @@ with tempfile.TemporaryDirectory() as folder:
         if not frames or frames[-1][-1][3] != p[3]: frames.append([])
         frames[-1].append(p)
 
-    # TODO 1
-    check(len(frames) == FRAMES, 'TODO 1, кадрів із різним ts', f'{len(frames)}, треба {FRAMES}')
+    # Час кадру (ts)
+    check(len(frames) == FRAMES, 'кадрів із різним ts', f'{len(frames)}, треба {FRAMES}')
     steps = sorted({(b[0][3] - a[0][3]) % 2**32 for a, b in zip(frames, frames[1:])})
-    check(steps == [90000 // FPS], 'TODO 1, крок ts між кадрами',
+    check(steps == [90000 // FPS], 'крок ts між кадрами',
           f'{steps[:5]}, треба один крок: {1 / FPS:.4f} с в одиницях 1/90000 с')
 
-    # TODO 2
+    # Кінець кадру (marker)
     marks = sum(p[2] for p in pk)
     good = sum(fr[-1][2] == 1 and sum(p[2] for p in fr) == 1 for fr in frames)
-    check(marks == FRAMES, 'TODO 2, позначок кінця кадру', f'{marks}, треба {FRAMES}')
-    check(good == FRAMES, 'TODO 2, позначка лише на останньому пакеті', f'{good} кадрів із {FRAMES}')
+    check(marks == FRAMES, 'позначок кінця кадру', f'{marks}, треба {FRAMES}')
+    check(good == FRAMES, 'позначка лише на останньому пакеті', f'{good} кадрів із {FRAMES}')
 
-    # TODO 3
+    # Темп
     if len(frames) == FRAMES:
         start = [fr[0][0] for fr in frames]
         real, want = start[-1] - start[0], (FRAMES - 1) / FPS
-        check(abs(real - want) < 0.05, 'TODO 3, похибка не накопичується',
+        check(abs(real - want) < 0.05, 'похибка не накопичується',
               f'{FRAMES} кадрів за {real:.3f} с, треба {want:.3f} с')
         gaps = sorted(b - a for a, b in zip(start, start[1:]))
         mid, worst = gaps[len(gaps) // 2] * 1000, gaps[int(len(gaps) * 0.95)] * 1000
-        check(abs(mid - 1000 / FPS) < 3, 'TODO 3, проміжок між кадрами',
+        check(abs(mid - 1000 / FPS) < 3, 'проміжок між кадрами',
               f'зазвичай {mid:.1f} мс, 95 % не більші за {worst:.1f} мс, треба {1000 / FPS:.1f} мс')
-    else: check(False, 'TODO 3, темп', 'перевіримо, коли буде правильна кількість кадрів')
+    else: check(False, 'темп', 'перевіримо, коли буде правильна кількість кадрів')
 
     # Вміст: програємо спіймані пакети в ffmpeg і порівнюємо кадри з sent.h265
     if not failed:
