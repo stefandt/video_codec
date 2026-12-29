@@ -131,6 +131,43 @@
             "group": "test"
         },
         {
+            "label": "build loss_test",
+            "type": "shell",
+            "command": "mkdir -p build/release && g++ -O2 -std=c++17 -Wall src/rtp/loss_test.cpp -o build/release/loss_test -isystem /usr/local/include/opencv5 -L/usr/local/lib -lopencv_core -lopencv_imgproc -lopencv_imgcodecs $(pkg-config --cflags --libs x265 libavcodec libavutil)",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "group": "build"
+        },
+        {
+            "label": "run loss_test",
+            "type": "shell",
+            "command": "cd build/release && for a in '' 40 '40 pli'; do echo \"== втрата: ${a:-немає}\"; ./loss_test ../../data/parrot.png $a; done",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": "build loss_test",
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "test jitter buffer",
+            "type": "shell",
+            "command": "mkdir -p build/debug && g++ -g -std=c++17 -Wall -fsanitize=address,undefined src/rtp/test_jitter_buffer.cpp -o build/debug/test_jitter_buffer && build/debug/test_jitter_buffer",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": { "base": "$gcc", "fileLocation": ["relative", "${workspaceFolder}"] },
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
+            "label": "run through lossy_relay",
+            "type": "shell",
+            "command": "cd build/release && { ./receiver 5004 & python3 ../../tools/lossy_relay.py --listen 5005 --to 5004 --loss 2 --jitter 5 & sleep 0.5; ./sender ../../data/parrot.png 10 5005; wait; }",
+            "options": { "cwd": "${workspaceFolder}" },
+            "dependsOn": ["build sender", "build receiver"],
+            "problemMatcher": [],
+            "presentation": { "focus": true },
+            "group": "test"
+        },
+        {
             "label": "run gst_control",
             "type": "shell",
             "command": "cd build/release && ./gst_control",

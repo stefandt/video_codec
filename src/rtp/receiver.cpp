@@ -32,11 +32,17 @@ int main(int argc, char** argv) {
     FILE* out = fopen("received.h265", "wb");
     if (!out) { perror("received.h265"); return 1; }
 
-    size_t packets = 0, whole = 0, broken = 0;
+    size_t packets = 0, written = 0, broken = 0, spoiled = 0;
+    bool needKey = true;                       // картинка ненадійна: чекаємо цілий ключовий кадр
     Mp4Writer mp4("received.mp4");
     RtpH265Depacketizer depacketizer([&](const RtpFrame& f) {
-        if (!f.complete) { ++broken; return; } // неповний кадр декодеру не віддаємо
-        ++whole;
+        // Цілий P-кадр теж зіпсований, якщо зіпсовано або зник той, на який він спирається.
+        // Тому після втрати не пишемо нічого до наступного цілого ключового кадру.
+        if (!f.complete || f.lossBefore) needKey = true;      // тут згодом надсилати PLI (крок 6)
+        if (f.complete && isKeyFrame(f)) needKey = false;
+        if (!f.complete) { ++broken; return; }
+        if (needKey) { ++spoiled; return; }
+        ++written;
         fwrite(f.data.data(), 1, f.data.size(), out);
         mp4.write(f);
     });
@@ -57,7 +63,7 @@ int main(int argc, char** argv) {
 
     fclose(out);
     close(sock);
-    printf("Пакетів %zu, кадрів цілих %zu, неповних %zu\n", packets, whole, broken);
+    printf("Пакетів %zu, кадрів записано %zu, неповних %zu, пропущено до ключового %zu\n", packets, written, broken, spoiled);
     if (!mp4.close()) return 1;
     printf("received.mp4: кадрів %zu\n", mp4.frames());
 }

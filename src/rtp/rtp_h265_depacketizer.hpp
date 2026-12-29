@@ -2,6 +2,7 @@
 // Будова пакетів описана в rtp_h265_packetizer.hpp, п. 3 і 4.
 // Тут пакети вважаємо впорядкованими: перестановки й повтори виправить jitter buffer (крок 2.3).
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -15,6 +16,17 @@ struct RtpFrame {
     bool complete = true;                      // false: якийсь пакет кадру загублено
     bool lossBefore = false;                   // true: перед кадром був пропуск, могли зникнути цілі кадри
 };
+
+// Чи є в кадрі ключовий NAL (типи 16-21). Усередині NAL стартовий код трапитися не може.
+inline bool isKeyFrame(const RtpFrame& f) {
+    static const uint8_t code[] = {0, 0, 0, 1};
+    for (auto nal = f.data.begin(); f.data.end() - nal > 4; ) {
+        const int type = (nal[4] >> 1) & 0x3F;
+        if (type >= 16 && type <= 21) return true;
+        nal = std::search(nal + 4, f.data.end(), code, code + 4);
+    }
+    return false;
+}
 
 // Накопичує дані, доки не збере весь кадр, і лише тоді віддає його через onFrame.
 //   Кадр = усі його NAL разом, в одному RtpFrame::data, перед кожним стартовий код:

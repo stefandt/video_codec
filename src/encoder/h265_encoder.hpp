@@ -99,6 +99,17 @@ struct EncodedFrame {
 };
 
 // Лише кодує: кадр -> список NAL. Куди їх подіти (файл, RTP), вирішує той, хто викликав.
+//
+// Кодер і декодер у нас із різних бібліотек:
+//                  кодер (цей файл)         декодер (src/rtp/h265_decoder.hpp)
+//   бібліотека     libx265                  libavcodec (частина FFmpeg; програму ffmpeg не запускаємо)
+//   створити       x265_encoder_open()      avcodec_find_decoder(), avcodec_alloc_context3(), avcodec_open2()
+//   кадр           x265_encoder_encode()    avcodec_send_packet(), потім avcodec_receive_frame()
+//   закрити        x265_encoder_close()     avcodec_free_context()
+//   Чому різні: x265 вміє лише кодувати. Кодувати можна й через libavcodec (усередині буде та сама
+//   x265), але напряму маємо QP кожного кадру, список NAL і відновлену картинку (outY).
+//   Налаштування: кодеру задаємо розмір, частоту кадрів і бітрейт. Декодер розмір і формат читає
+//   з VPS, SPS і PPS у потоці, тому без ключового кадру не почне.
 class H265Encoder {
 public:
     H265Encoder(int w, int h, int fps, int kbps) : w_(w), h_(h), param_(x265_param_alloc()) {

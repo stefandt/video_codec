@@ -2,6 +2,7 @@
 // Збірка:  g++ -O2 -std=c++17 gst_control.cpp -o gst_control $(pkg-config --cflags --libs gstreamer-1.0)
 // Запуск:  ./gst_control "v4l2src ! videoconvert"      камера
 //          ./gst_control                               тестова картинка
+// Як працює GStreamer: readme.md поруч.
 #include <gst/gst.h>
 #include <iostream>
 #include <string>
