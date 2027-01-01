@@ -133,61 +133,43 @@ namespace jitterbuffer {
 
             // TODO 2. Початок потоку (п. 0): покласти в буфер, відлік ще не починати.
             if (state_ == State::UnStarted || state_ == State::Starting) {
-                stats_.foreign += ssrcCandidates.removeObsoleteCandidatesPkgs(now - maxWait_);
-                auto ssrc = header->ssrc;
-                if (const auto it = ssrcCandidates.find(ssrc); it == ssrcCandidates.end()) { // new ssrc
-                    ssrcCandidates.try_emplace(ssrc, ssrc, Package(*header, data, size, now));
+                stats_.foreign += ssrcCandidates.removeOlderThan(now - maxWait_);
+                if (!ssrcCandidates.find(header->ssrc)) { // new ssrc
+                    ssrcCandidates.add(Package(*header, data, size, now));
                     state_ = State::Starting; // first package
                 } else {
-                    // вже є пакет з таким ssrc
-                    // stats_.foreign += it->second.removeObsolete(now - maxWait_); //свої відкинуті
-                    if (it->second.pkgs.size() > 0) { 
-                        // починаємо stream. у нас є мінімум 2 валідних пакети у вікні maxWait_
-                        for (Package& p : it->second.pkgs) hold(p.seq, std::move(p));
-                        it->second.pkgs.clear();
-                        actualSSRC_ = header->ssrc;
-                        lastArrival_ = now;
-                        lastSendedSeq_ = -1;
-                        stats_.foreign += ssrcCandidates.removeObsoleteCandidatesPkgs(std::nullopt);
-                        ssrcCandidates.clear(); // інші програють поточному за часом
-                        state_ = State::Started;                        
-                    } else { 
-                        // попередні пакети застаріли
-                        it->second.add(Package(*header, data, size, now));
-                    }
+                    // починаємо stream. у нас є мінімум 2 валідних пакети у вікні maxWait_
+                    for (Package& p : ssrcCandidates.take(header->ssrc)) hold(p.seq, std::move(p));
+                    actualSSRC_ = header->ssrc;
+                    lastArrival_ = now;
+                    lastSendedSeq_ = -1;
+                    stats_.foreign += ssrcCandidates.removeAll(); // інші програють поточному за часом
+                    state_ = State::Started;
                 }
             }
 
             // TODO 5. Чужий SSRC (п. 5): тримаємо окремо від буфера; перевірити обидві умови переходу. 
             if (state_ == State::Started || state_ == State::Streamed) {
                 if (header->ssrc != actualSSRC_) {
-                    stats_.foreign += ssrcCandidates.removeObsoleteCandidatesPkgs(now - maxWait_);
+                    stats_.foreign += ssrcCandidates.removeOlderThan(now - maxWait_);
                     // filter and story, на перший ніяк не реагуємо
-                    auto itCandidate = ssrcCandidates.find(header->ssrc);
-                    if (itCandidate == ssrcCandidates.end()) {
-                        ssrcCandidates.try_emplace(header->ssrc, header->ssrc, Package(*header, data, size, now));
+                    if (!ssrcCandidates.find(header->ssrc)) {
+                        ssrcCandidates.add(Package(*header, data, size, now));
                         return;
                     } else {
                         // вже був кандидат 
                         if (now >= lastArrival_.value() + SILENCE_BEFORE_SWITCH) {
-                            // перехід на новий потік
-                            if (itCandidate->second.pkgs.size() > 0) {
-                                decltype(itCandidate->second.pkgs) candidatePkgs;
-                                candidatePkgs.swap(itCandidate->second.pkgs);
-                                flush();
-                                // починаємо новий стрім
-                                for (Package& p : candidatePkgs) hold(p.seq, std::move(p));
-                                actualSSRC_ = header->ssrc;
-                                lastArrival_ = now;
-                                lastSendedSeq_ = -1;
-                                state_ = State::Started;
-                                ssrcCandidates.clear(); // after push
-                            } else {
-                                itCandidate->second.add(Package(*header, data, size, now));
-                                return;                                
-                            }
+                            // перехід на новий потік. Пакети забираємо до flush(): він викидає всіх кандидатів
+                            auto candidatePkgs = ssrcCandidates.take(header->ssrc);
+                            flush();
+                            // починаємо новий стрім
+                            for (Package& p : candidatePkgs) hold(p.seq, std::move(p));
+                            actualSSRC_ = header->ssrc;
+                            lastArrival_ = now;
+                            lastSendedSeq_ = -1;
+                            state_ = State::Started;
                         } else {
-                            itCandidate->second.add(Package(*header, data, size, now));
+                            ssrcCandidates.add(Package(*header, data, size, now));
                             return;
                         }
                     } 
@@ -268,7 +250,7 @@ namespace jitterbuffer {
 
         // Кінець потоку: віддати все, що лишилося, за порядком номерів.
         void flush() {
-            stats_.foreign += ssrcCandidates.removeObsoleteCandidatesPkgs(std::nullopt);
+            stats_.foreign += ssrcCandidates.removeAll();
             if (state_ < State::Started)
                 return;
             while (!held_.empty()) {   
@@ -330,23 +312,74 @@ namespace jitterbuffer {
             }
             void add(Package&& pkg) { pkgs.push_back(std::move(pkg)); }
 
-            size_t removeObsolete(std::optional<TimePoint> tp) {
-                auto it = std::remove_if(pkgs.begin(), pkgs.end(), [&tp](auto& el)->auto { return tp.has_value() ? el.arrival <= tp : true; });
-                auto deleted = std::distance(it,  pkgs.end()); 
+            // Викинути всі пакети. Повертає, скільки викинуто.
+            size_t removeAll() {
+                const size_t removed = pkgs.size();
+                pkgs.clear();
+                return removed;
+            }
+
+            // Викинути пакети з arrival <= deadline. Повертає, скільки викинуто.
+            size_t removeOlderThan(TimePoint deadline) {
+                const auto it = std::remove_if(pkgs.begin(), pkgs.end(), [deadline](const Package& p) { return p.arrival <= deadline; });
+                const auto removed = size_t(std::distance(it, pkgs.end()));
                 pkgs.erase(it, pkgs.end());
-                return deleted;
+                return removed;
             }
         };
 
-        struct SSRCCandidates : std::unordered_map<uint32_t, SSRCCandidate> {
-            
-            [[nodiscard]] size_t removeObsoleteCandidatesPkgs(std::optional<TimePoint> tp) {
-                size_t s = 0;
-                for (auto& c : *this) {
-                    s += c.second.removeObsolete(tp);
+        // Усі кандидати за SSRC. Таблиця закрита: назовні лише те, що потрібно push() і flush().
+        class SSRCCandidates {
+        public:
+            // nullptr, якщо такого SSRC ще немає. Вказівник дійсний, доки кандидата не видалено.
+            SSRCCandidate* find(uint32_t ssrc) {
+                const auto it = candidates_.find(ssrc);
+                return it == candidates_.end() ? nullptr : &it->second;
+            }
+
+            // Додати пакет кандидату з його SSRC; якщо кандидата немає, створити.
+            void add(Package&& pkg) {
+                if (SSRCCandidate* candidate = find(pkg.ssrc)) {
+                    candidate->add(std::move(pkg));
+                } else {
+                    const uint32_t ssrc = pkg.ssrc;
+                    candidates_.try_emplace(ssrc, ssrc, std::move(pkg));
                 }
-                return s;
-            } 
+            }
+
+            // Забрати всі пакети кандидата, а його самого видалити. Порожньо, якщо такого SSRC немає.
+            [[nodiscard]] std::vector<Package> take(uint32_t ssrc) {
+                const auto it = candidates_.find(ssrc);
+                if (it == candidates_.end()) return {};
+                std::vector<Package> pkgs = std::move(it->second.pkgs);
+                candidates_.erase(it);
+                return pkgs;
+            }
+
+            // Викинути пакети з arrival <= deadline і кандидатів, що лишилися без пакетів.
+            // Повертає, скільки пакетів викинуто.
+            [[nodiscard]] size_t removeOlderThan(TimePoint deadline) {
+                size_t removed = 0;
+                for (auto it = candidates_.begin(); it != candidates_.end(); ) {
+                    removed += it->second.removeOlderThan(deadline);
+                    if (it->second.pkgs.empty())
+                        it = candidates_.erase(it);
+                    else
+                        ++it;
+                }
+                return removed;
+            }
+
+            // Викинути всіх кандидатів. Повертає, скільки пакетів викинуто.
+            [[nodiscard]] size_t removeAll() {
+                size_t removed = 0;
+                for (auto& [ssrc, candidate] : candidates_) removed += candidate.removeAll();
+                candidates_.clear();
+                return removed;
+            }
+
+        private:
+            std::unordered_map<uint32_t, SSRCCandidate> candidates_;
         };
 
         SSRCCandidates ssrcCandidates;
