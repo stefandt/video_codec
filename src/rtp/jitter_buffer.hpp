@@ -57,8 +57,8 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
-#include <queue>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -143,7 +143,7 @@ namespace jitterbuffer {
                     // stats_.foreign += it->second.removeObsolete(now - maxWait_); //свої відкинуті
                     if (it->second.pkgs.size() > 0) { 
                         // починаємо stream. у нас є мінімум 2 валідних пакети у вікні maxWait_
-                        held_.insert(std::make_move_iterator(it->second.pkgs.begin()), std::make_move_iterator(it->second.pkgs.end()));
+                        for (Package& p : it->second.pkgs) hold(p.seq, std::move(p));
                         it->second.pkgs.clear();
                         actualSSRC_ = header->ssrc;
                         lastArrival_ = now;
@@ -176,7 +176,7 @@ namespace jitterbuffer {
                                 candidatePkgs.swap(itCandidate->second.pkgs);
                                 flush();
                                 // починаємо новий стрім
-                                held_.insert(std::make_move_iterator(candidatePkgs.begin()), std::make_move_iterator(candidatePkgs.end()));
+                                for (Package& p : candidatePkgs) hold(p.seq, std::move(p));
                                 actualSSRC_ = header->ssrc;
                                 lastArrival_ = now;
                                 lastSendedSeq_ = -1;
@@ -199,7 +199,7 @@ namespace jitterbuffer {
                 if (header->ssrc == actualSSRC_) {
                     lastArrival_ = now;
                     if (state_ == State::Started) { // накопичуємо у буфер, проблеми поки не рахуємо
-                        held_.push(Package(*header, data, size, now));
+                        hold(header->seq, *header, data, size, now);
                         poll(now); // find expired and move to Streamed state if need
                     }
                     else if (state_ == State::Streamed) { // можна посилати у поток
@@ -211,7 +211,7 @@ namespace jitterbuffer {
                         } else if (distance <= 0) {
                                 ++stats_.late;
                         } else { // with gap
-                            held_.push(Package(*header, data, size, now));
+                            hold(header->seq, *header, data, size, now);
                             poll(now); // можливо вже вийшов час і ланцюжок до цього seq вже заповнений
                         }
                     }                    
@@ -228,35 +228,29 @@ namespace jitterbuffer {
             // шукаємо seq границю пакетів що потрібно послати за часом
             int maxSeqNeedToCheck = -1;
             TimePoint minTimeToSend = now - maxWait_;
-            for ( const auto& p : held_) {
+            for (const auto& [seq, p] : held_) {
                 if ( (p.arrival <= minTimeToSend) &&
-                  ((seqDistance(maxSeqNeedToCheck, p.seq) >= 0) || (maxSeqNeedToCheck < 0) )) 
+                  ((seqDistance(maxSeqNeedToCheck, seq) >= 0) || (maxSeqNeedToCheck < 0) )) 
                 {
-                    maxSeqNeedToCheck = p.seq;
+                    maxSeqNeedToCheck = seq;
                 }
             }
 
             while (!held_.empty()) {
-                const Package& package = held_.top();
+                const Package& package = held_.begin()->second;  // найменший номер
                 if ( ((maxSeqNeedToCheck >= 0) && (seqDistance(package.seq, maxSeqNeedToCheck) >= 0 )) || // за часом
-                     ((lastSendedSeq_ >= 0) && (seqDistance(lastSendedSeq_, package.seq) <= 1))  // або вже готова послідовність  
+                     ((lastSendedSeq_ >= 0) && (seqDistance(lastSendedSeq_, package.seq) == 1))  // або вже готова послідовність  
                     ) {
-                        bool needSend = true;
                         if (lastSendedSeq_ < 0) {
                             state_ = State::Streamed;
                         } 
-                        else if (lastSendedSeq_== package.seq) { 
-                           ++stats_.duplicate;
-                           needSend = false;
-                        }
                         else if (seqDistance(lastSendedSeq_, package.seq) > 1) {
                             stats_.lost += seqDistance(lastSendedSeq_, package.seq) - 1;
                         }
 
                         lastSendedSeq_ = package.seq;
-                        if (needSend)
-                            onPacket_(package.data.data(), package.data.size());
-                        held_.pop();                            
+                        onPacket_(package.data.data(), package.data.size());
+                        held_.erase(held_.begin());                            
                 } 
                 else break;
             }
@@ -265,7 +259,7 @@ namespace jitterbuffer {
         // Коли викликати poll(): прихід найдавнішого затриманого пакета + maxWait. Порожньо, якщо буфер порожній;
         // чужі пакети не враховуємо. receiver.cpp питає після кожного push() і poll() і стільки спить у recv().
         std::optional<TimePoint> nextPollTime() const {
-            auto tp = held_.oldestArrival();
+            auto tp = oldestArrival();
             if (tp.has_value()) {
                 *tp += maxWait_;  // чекаємо надлишок для збору пакетів
             }
@@ -278,19 +272,15 @@ namespace jitterbuffer {
             if (state_ < State::Started)
                 return;
             while (!held_.empty()) {   
-                const Package& package = held_.top();
-                if (lastSendedSeq_ != package.seq) {
-                    if (lastSendedSeq_ < 0) {
-                        state_ = State::Streamed;
-                    } else {
-                        stats_.lost += seqDistance(lastSendedSeq_, package.seq) - 1;
-                    }
-                    onPacket_(package.data.data(), package.data.size());
-                    lastSendedSeq_ = package.seq;
+                const Package& package = held_.begin()->second;  // найменший номер
+                if (lastSendedSeq_ < 0) {
+                    state_ = State::Streamed;
                 } else {
-                    ++stats_.duplicate;
+                    stats_.lost += seqDistance(lastSendedSeq_, package.seq) - 1;
                 }
-                held_.pop();
+                onPacket_(package.data.data(), package.data.size());
+                lastSendedSeq_ = package.seq;
+                held_.erase(held_.begin());
             }
         }
 
@@ -309,42 +299,27 @@ namespace jitterbuffer {
         }
 
        
-        // потрібна упорядкованість за seq
-        struct OrderPkg {
-            bool operator()(const Package& x, const Package& y) const
-            {   // operator less для x,y 
-                //  x < y, то 'y' вийде першим. Потрібно інвертувати
-                // але 65535 повино бути менше 0, distance 65535 -> 0 = 1
-                return seqDistance(x.seq, y.seq) < 0; 
-            }
-        };
-        template <typename T, typename Compare>
-        class HeldBuffer : public std::priority_queue<T, std::vector<T>, Compare> {
-            using Base = std::priority_queue<T, std::vector<T>, Compare>;
-        public:
-            using const_iterator = typename Base::container_type::const_iterator;
-            using Base::Base; // конструктор
-            constexpr const_iterator begin() const noexcept { return this->c.begin(); }
-            constexpr const_iterator end() const noexcept { return this->c.end(); }
-
-            template <typename InputIt>
-            void insert(InputIt first, InputIt last) {
-                for (; first != last; ++first) {
-                    this->push(*first);
-                }
-            }
-
-            // Час приходу найдавнішого пакета, тобто найменший arrival.
-            std::optional<TimePoint> oldestArrival() const {
-                std::optional<TimePoint> tp;
-                for (const auto& p : *this) {      
-                    if (!tp) tp = p.arrival;
-                    else if (p.arrival < *tp) tp = p.arrival; 
-                }
-                return tp;
-            }
+        // Порядок номерів за модулем 65536: 65535 менше за 0, бо відстань 65535 -> 0 дорівнює 1.
+        // Правильно, доки всі номери в буфері вкладаються у 32767 підряд.
+        struct SeqLess {
+            bool operator()(uint16_t x, uint16_t y) const { return seqDistance(x, y) > 0; }
         };
 
+        // Покласти пакет у буфер. args: усе, з чого будується Package. Якщо такий номер уже лежить,
+        // try_emplace нічого не створює й не копіює: це повтор.
+        template <typename... Args>
+        void hold(uint16_t seq, Args&&... args) {
+            if (!held_.try_emplace(seq, std::forward<Args>(args)...).second) ++stats_.duplicate;
+        }
+
+        // Час приходу найдавнішого затриманого пакета, тобто найменший arrival.
+        std::optional<TimePoint> oldestArrival() const {
+            std::optional<TimePoint> oldest;
+            for (const auto& [seq, p] : held_) {
+                if (!oldest || p.arrival < *oldest) oldest = p.arrival;
+            }
+            return oldest;
+        }
 
         struct SSRCCandidate {
             uint32_t ssrc;
@@ -375,7 +350,7 @@ namespace jitterbuffer {
         };
 
         SSRCCandidates ssrcCandidates;
-        HeldBuffer<Package, OrderPkg> held_;
+        std::map<uint16_t, Package, SeqLess> held_;
 
         std::chrono::milliseconds maxWait_;
         OnPacket onPacket_;
