@@ -4,3 +4,6 @@
 
 ffmpeg -framerate 30 -i build/debug/out.h265 -c copy -tag:v hvc1 build/debug/out.mp4
 ffmpeg -y -framerate 30 -i build/debug/out.h265 -c copy -tag:v hev1 build/debug/out.mp4
+
+
+-Wall -Wextra -Wshadow -Wconversion 

@@ -131,110 +131,61 @@ namespace jitterbuffer {
             if (!header || header->payloadType != 96) 
                 return;
 
-            // TODO 2. Початок потоку (п. 0): покласти в буфер, відлік ще не починати.
-            if (state_ == State::UnStarted || state_ == State::Starting) {
+            if (isForeign(header->ssrc)) {
                 stats_.foreign += ssrcCandidates.removeOlderThan(now - maxWait_);
-                if (!ssrcCandidates.find(header->ssrc)) { // new ssrc
+                if (!canStartStream(now) || !ssrcCandidates.find(header->ssrc)) {
                     ssrcCandidates.add(Package(*header, data, size, now));
-                    state_ = State::Starting; // first package
-                } else {
-                    // починаємо stream. у нас є мінімум 2 валідних пакети у вікні maxWait_
-                    for (Package& p : ssrcCandidates.take(header->ssrc)) hold(p.seq, std::move(p));
-                    actualSSRC_ = header->ssrc;
-                    lastArrival_ = now;
-                    lastSendedSeq_ = -1;
-                    stats_.foreign += ssrcCandidates.removeAll(); // інші програють поточному за часом
-                    state_ = State::Started;
+                    return;
                 }
+                // від цього SSRC уже є пакет, поточний другий: це потік
+                startStream(header->ssrc, now);
             }
 
-            // TODO 5. Чужий SSRC (п. 5): тримаємо окремо від буфера; перевірити обидві умови переходу. 
-            if (state_ == State::Started || state_ == State::Streamed) {
-                if (header->ssrc != actualSSRC_) {
-                    stats_.foreign += ssrcCandidates.removeOlderThan(now - maxWait_);
-                    // filter and story, на перший ніяк не реагуємо
-                    if (!ssrcCandidates.find(header->ssrc)) {
-                        ssrcCandidates.add(Package(*header, data, size, now));
-                        return;
-                    } else {
-                        // вже був кандидат 
-                        if (now >= lastArrival_.value() + SILENCE_BEFORE_SWITCH) {
-                            // перехід на новий потік. Пакети забираємо до flush(): він викидає всіх кандидатів
-                            auto candidatePkgs = ssrcCandidates.take(header->ssrc);
-                            flush();
-                            // починаємо новий стрім
-                            for (Package& p : candidatePkgs) hold(p.seq, std::move(p));
-                            actualSSRC_ = header->ssrc;
-                            lastArrival_ = now;
-                            lastSendedSeq_ = -1;
-                            state_ = State::Started;
-                        } else {
-                            ssrcCandidates.add(Package(*header, data, size, now));
-                            return;
-                        }
-                    } 
+            // далі пакет точно свій
+            stream_->lastArrival = now;
+            if (stream_->lastSent) { // уже віддаємо
+                const auto distance = seqDistance(*stream_->lastSent, header->seq);
+                if (distance <= 0) { // уже віддано або списано
+                    ++stats_.late;
+                    return;
+                }
+                if (distance == 1) { // expected
+                    deliver(header->seq, data, size);
+                    poll(now); // можуть бути пакети що підхватяться за порядком
+                    return;
                 }
             }
-            
-            if (state_ == State::Started || state_ == State::Streamed) { 
-                // наш, обробка пакету
-                if (header->ssrc == actualSSRC_) {
-                    lastArrival_ = now;
-                    if (state_ == State::Started) { // накопичуємо у буфер, проблеми поки не рахуємо
-                        hold(header->seq, *header, data, size, now);
-                        poll(now); // find expired and move to Streamed state if need
-                    }
-                    else if (state_ == State::Streamed) { // можна посилати у поток
-                        const auto distance = seqDistance(lastSendedSeq_, header->seq);
-                        if (distance == 1) { // expected
-                            onPacket_(data, size);
-                            lastSendedSeq_ = header->seq;
-                            poll(now); // можуть бути пакети що підхватяться за порядком
-                        } else if (distance <= 0) {
-                                ++stats_.late;
-                        } else { // with gap
-                            hold(header->seq, *header, data, size, now);
-                            poll(now); // можливо вже вийшов час і ланцюжок до цього seq вже заповнений
-                        }
-                    }                    
-                }
-            }
+            // ще збираємо або перед пакетом пропуск
+            hold(header->seq, *header, data, size, now);
+            poll(now); // можливо вже вийшов час
         }
 
-        // Викликати, коли настав час nextPollTime(), навіть якщо нових пакетів немає. віддавати всі пакети старші за now
+        // Викликати, коли настав час nextPollTime(), навіть якщо нових пакетів немає (п. 0, 2).
         void poll(TimePoint now) {
-            // 4. Доки найдавніший затриманий пакет чекає maxWait або довше: додати пропущені
-            //   номери до lost, перейти до найближчого наявного номера й віддати все, що йде підряд.
-            //   На початку потоку те саме, але lost не росте: скільки пакетів було раніше, не знаємо.
-            
-            // шукаємо seq границю пакетів що потрібно послати за часом
-            int maxSeqNeedToCheck = -1;
-            TimePoint minTimeToSend = now - maxWait_;
-            for (const auto& [seq, p] : held_) {
-                if ( (p.arrival <= minTimeToSend) &&
-                  ((seqDistance(maxSeqNeedToCheck, seq) >= 0) || (maxSeqNeedToCheck < 0) )) 
-                {
-                    maxSeqNeedToCheck = seq;
-                }
+            if (!stream_) return;
+            auto& held = stream_->held;
+
+            // 1. Знайти межу: від початку буфера до останнього простроченого пакета включно.
+            const TimePoint deadline = now - maxWait_;
+            auto expiredEnd = held.begin();  // перший пакет після межі
+            for (auto it = held.begin(); it != held.end(); ++it) {
+                if (it->second.arrival <= deadline)
+                    expiredEnd = std::next(it);
             }
 
-            while (!held_.empty()) {
-                const Package& package = held_.begin()->second;  // найменший номер
-                if ( ((maxSeqNeedToCheck >= 0) && (seqDistance(package.seq, maxSeqNeedToCheck) >= 0 )) || // за часом
-                     ((lastSendedSeq_ >= 0) && (seqDistance(lastSendedSeq_, package.seq) == 1))  // або вже готова послідовність  
-                    ) {
-                        if (lastSendedSeq_ < 0) {
-                            state_ = State::Streamed;
-                        } 
-                        else if (seqDistance(lastSendedSeq_, package.seq) > 1) {
-                            stats_.lost += seqDistance(lastSendedSeq_, package.seq) - 1;
-                        }
+            // 2. Віддати все до межі, пропущені номери deliver() додасть до lost.
+            auto it = held.begin();
+            while (it != expiredEnd) {
+                const auto& [seq, package] = *it;
+                deliver(seq, package.data.data(), package.data.size());
+                it = held.erase(it);
+            }
 
-                        lastSendedSeq_ = package.seq;
-                        onPacket_(package.data.data(), package.data.size());
-                        held_.erase(held_.begin());                            
-                } 
-                else break;
+            // 3. Віддати те, що йде одразу за останнім відданим, до першого пропуску.
+            while (it != held.end() && stream_->lastSent && seqDistance(*stream_->lastSent, it->first) == 1) {
+                const auto& [seq, package] = *it;
+                deliver(seq, package.data.data(), package.data.size());
+                it = held.erase(it);
             }
         }
 
@@ -251,31 +202,17 @@ namespace jitterbuffer {
         // Кінець потоку: віддати все, що лишилося, за порядком номерів.
         void flush() {
             stats_.foreign += ssrcCandidates.removeAll();
-            if (state_ < State::Started)
-                return;
-            while (!held_.empty()) {   
-                const Package& package = held_.begin()->second;  // найменший номер
-                if (lastSendedSeq_ < 0) {
-                    state_ = State::Streamed;
-                } else {
-                    stats_.lost += seqDistance(lastSendedSeq_, package.seq) - 1;
-                }
-                onPacket_(package.data.data(), package.data.size());
-                lastSendedSeq_ = package.seq;
-                held_.erase(held_.begin());
+            if (!stream_) return;
+            auto& held = stream_->held;
+            for (auto it = held.begin(); it != held.end(); it = held.erase(it)) {
+                const auto& [seq, package] = *it;
+                deliver(seq, package.data.data(), package.data.size());
             }
         }
 
         const Stats& stats() const { return stats_; }
 
     private:
-        enum class State : int {
-            UnStarted = 0,
-            Starting = 1, // only candidates
-            Started, // one candidate selected
-            Streamed, // віддаємо пакети
-        };
-
         static int16_t seqDistance(uint16_t first, uint16_t second) {
             return int16_t(second - first);
         }
@@ -287,17 +224,56 @@ namespace jitterbuffer {
             bool operator()(uint16_t x, uint16_t y) const { return seqDistance(x, y) > 0; }
         };
 
-        // Покласти пакет у буфер. args: усе, з чого будується Package. Якщо такий номер уже лежить,
+        // Свій потік. Стан видно з даних:
+        //   stream_ порожній               вибираємо SSRC (п. 5)
+        //   stream_ є, lastSent порожній   збираємо перші maxWait, нічого не віддаємо (п. 0)
+        //   stream_ є, lastSent є          віддаємо
+        // Кандидати від цього не залежать: чужі пакети можуть чекати в будь-якому стані.
+        struct Stream {
+            uint32_t ssrc;
+            TimePoint lastArrival;              // прихід останнього свого пакета, навіть запізнілого
+            std::optional<uint16_t> lastSent;   // останній відданий номер
+            std::map<uint16_t, Package, SeqLess> held;
+        };
+
+        // Пакет не з нашого потоку. Доки потоку немає, чужі всі (п. 5).
+        bool isForeign(uint32_t ssrc) const { return !stream_ || ssrc != stream_->ssrc; }
+
+        // Потоку немає або він замовк: можна починати новий (п. 5б).
+        bool canStartStream(TimePoint now) const {
+            return !stream_ || now >= stream_->lastArrival + SILENCE_BEFORE_SWITCH;
+        }
+
+        // Почати новий потік: віддати залишки старого, якщо він був, і перенести пакети кандидата в буфер.
+        void startStream(uint32_t ssrc, TimePoint now) {
+            auto pkgs = ssrcCandidates.take(ssrc);  // до flush(): він викидає всіх кандидатів
+            flush();
+            stream_ = Stream{ssrc, now, std::nullopt, {}};
+            for (Package& p : pkgs) hold(p.seq, std::move(p));
+        }
+
+        // Віддати пакет. Лише тут з'являється lastSent, тобто перехід "збираємо" -> "віддаємо".
+        void deliver(uint16_t seq, const uint8_t* data, size_t size) {
+            if (stream_->lastSent) {
+                const auto distance = seqDistance(*stream_->lastSent, seq);
+                if (distance > 1) stats_.lost += size_t(distance - 1);
+            }
+            stream_->lastSent = seq;
+            onPacket_(data, size);
+        }
+
+        // Покласти пакет у буфер свого потоку. args: усе, з чого будується Package. Якщо такий номер уже лежить,
         // try_emplace нічого не створює й не копіює: це повтор.
         template <typename... Args>
         void hold(uint16_t seq, Args&&... args) {
-            if (!held_.try_emplace(seq, std::forward<Args>(args)...).second) ++stats_.duplicate;
+            if (!stream_->held.try_emplace(seq, std::forward<Args>(args)...).second) ++stats_.duplicate;
         }
 
         // Час приходу найдавнішого затриманого пакета, тобто найменший arrival.
         std::optional<TimePoint> oldestArrival() const {
             std::optional<TimePoint> oldest;
-            for (const auto& [seq, p] : held_) {
+            if (!stream_) return oldest;
+            for (const auto& [seq, p] : stream_->held) {
                 if (!oldest || p.arrival < *oldest) oldest = p.arrival;
             }
             return oldest;
@@ -383,15 +359,11 @@ namespace jitterbuffer {
         };
 
         SSRCCandidates ssrcCandidates;
-        std::map<uint16_t, Package, SeqLess> held_;
+        std::optional<Stream> stream_;
 
         std::chrono::milliseconds maxWait_;
         OnPacket onPacket_;
         Stats stats_;
-        State state_{State::UnStarted};
-        std::optional<uint32_t> actualSSRC_;
-        int32_t lastSendedSeq_{-1};
-        std::optional<TimePoint> lastArrival_;
     };
 
 }
